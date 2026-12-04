@@ -9,21 +9,16 @@ use Symfony\Component\HttpFoundation\Response;
 
 class CheckRole
 {
-    public function handle(Request $request, Closure $next, ...$roles): Response
+    public function handle(Request $request, Closure $next, string ...$roles): Response
     {
-        // ใช้ web guard สำหรับระบบล็อกอินผ่านหน้าเว็บ
-        $guard = Auth::guard('web');
-
-        // ยังไม่ได้ล็อกอิน
-        if (!$guard->check()) {
+        if (! Auth::guard('web')->check()) {
             return redirect()->route('login');
         }
 
-        $user = $guard->user();
+        $user = $request->user();
 
-        // บัญชีถูกระงับ
-        if (!$user->is_active) {
-            $guard->logout();
+        if (! $user->is_active) {
+            Auth::guard('web')->logout();
 
             $request->session()->invalidate();
             $request->session()->regenerateToken();
@@ -35,8 +30,7 @@ class CheckRole
                 ]);
         }
 
-        // สิทธิ์ไม่ตรงกับ Route
-        if (!in_array($user->role, $roles, true)) {
+        if (! in_array($user->role, $roles, true)) {
             abort(403, 'คุณไม่มีสิทธิ์เข้าถึงหน้านี้');
         }
 

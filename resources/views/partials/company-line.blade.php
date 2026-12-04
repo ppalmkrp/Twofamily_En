@@ -1,0 +1,16 @@
+@php
+    $companyName  = \App\Models\Setting::get('company.name_th');
+    $companyPhone = \App\Models\Setting::get('company.phone');
+    $companyAddr  = \App\Models\Setting::get('company.address');
+    $companyTax   = \App\Models\Setting::get('company.tax_id');
+@endphp
+
+<p class="mb-1">{{ $companyName }}</p>
+<p class="text-muted small">
+    @if ($companyPhone) โทร: {{ $companyPhone }} @endif
+    @if ($companyPhone && $companyAddr) | @endif
+    @if ($companyAddr) ที่อยู่: {{ $companyAddr }} @endif
+    @if ($companyTax)
+        <br>เลขประจำตัวผู้เสียภาษี {{ $companyTax }}
+    @endif
+</p>

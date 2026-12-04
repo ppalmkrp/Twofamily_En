@@ -1,0 +1,40 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class ReceiptItem extends Model
+{
+    protected $primaryKey = 'id_receipt_item';
+
+    protected $fillable = [
+        'id_receipt',
+        'id_product',
+        'description',
+        'quantity',
+        'price',
+        'total',
+    ];
+
+    protected $casts = [
+        'quantity' => 'decimal:2',
+        'price'    => 'decimal:2',
+        'total'    => 'decimal:2',
+    ];
+
+    public function receipt()
+    {
+        return $this->belongsTo(Receipt::class, 'id_receipt', 'id_receipt');
+    }
+
+    public function product()
+    {
+        return $this->belongsTo(Product::class, 'id_product', 'id_product');
+    }
+
+    public function getDisplayNameAttribute(): string
+    {
+        return $this->description ?: ($this->product->name_product ?? '-');
+    }
+}

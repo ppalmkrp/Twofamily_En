@@ -4,24 +4,41 @@ namespace App\Http\Controllers;
 
 use App\Models\TruckBrand;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class TruckBrandController extends Controller
 {
     public function index(Request $request)
     {
-        $q = $request->q;
+        if ($request->user()?->canViewModule('trucks')) {
+            return redirect()->route('trucks.index', ['tab' => 'brands'] + $request->query());
+        }
 
-        $brands = TruckBrand::withCount('models')
-            ->when($q, fn($x) => $x->where('name_brand', 'like', "%$q%"))
-            ->orderBy('name_brand')
-            ->paginate(10);
-
-        return view('truck_brands.index', compact('brands', 'q'));
+        return view('truck_brands.index', $this->listData($request));
     }
 
-    public function create()
+    public function listData(Request $request): array
     {
+        $perPage = $this->perPage($request);
+        $search  = $this->searchTerm($request);
+
+        $brands = TruckBrand::withCount('models')
+            ->when($search !== '', fn ($query) => $query->where('name_brand', 'like', "%{$search}%"))
+            ->orderBy('name_brand')
+            ->paginate($perPage)
+            ->withQueryString();
+
+        return compact('brands', 'search', 'perPage');
+    }
+
+    public function create(Request $request)
+    {
+        if ($request->user()?->canViewModule('trucks')) {
+            return redirect()->route('trucks.index', ['tab' => 'brands', 'open' => 'brand']);
+        }
+
         $brand = new TruckBrand();
+
         return view('truck_brands.create', compact('brand'));
     }
 
@@ -31,47 +48,65 @@ class TruckBrandController extends Controller
 
         TruckBrand::create($data);
 
-        return redirect()->route('truck_brands.index')->with('ok', 'เพิ่มยี่ห้อเรียบร้อย');
+        return redirect()
+            ->route('trucks.index', ['tab' => 'brands'])
+            ->with('ok', 'เพิ่มยี่ห้อเรียบร้อย');
     }
 
-    public function edit(TruckBrand $truckBrand)
+    public function edit(Request $request, TruckBrand $truckBrand)
     {
+        if ($request->user()?->canViewModule('trucks')) {
+            return redirect()->route('trucks.index', ['tab' => 'brands', 'edit' => $truckBrand->getKey()]);
+        }
+
         $brand = $truckBrand;
+
         return view('truck_brands.edit', compact('brand'));
     }
 
     public function update(Request $request, TruckBrand $truckBrand)
     {
-        $data = $this->validateData($request, $truckBrand->id);
+        $data = $this->validateData($request, $truckBrand->getKey(), 'updateBrand');
 
         $truckBrand->update($data);
 
-        return redirect()->route('truck_brands.index')->with('ok', 'แก้ไขยี่ห้อเรียบร้อย');
+        $keep = array_filter($request->only('page', 'search', 'per_page'), fn ($v) => $v !== null && $v !== '');
+
+        return redirect()
+            ->route('trucks.index', ['tab' => 'brands'] + $keep)
+            ->with('ok', 'แก้ไขยี่ห้อเรียบร้อย');
     }
 
     public function destroy(TruckBrand $truckBrand)
     {
-        // กันลบยี่ห้อที่ยังมีรุ่นอยู่
-        $count = $truckBrand->models()->count();
-
-        if ($count > 0) {
-            return back()->with('error', "ลบไม่ได้ ยี่ห้อนี้มีรุ่นรถอยู่ {$count} รุ่น");
+        if ($truckBrand->models()->exists()) {
+            $count = $truckBrand->models()->count();
+            return back()->with('error', "ไม่สามารถลบได้ เนื่องจากยี่ห้อนี้มีรุ่นรถผูกไว้อยู่ {$count} รุ่น");
         }
 
         $truckBrand->delete();
 
-        return back()->with('ok', 'ลบยี่ห้อแล้ว');
+        return back()->with('ok', 'ลบยี่ห้อเรียบร้อยแล้ว');
     }
 
-    private function validateData(Request $request, $ignoreId = null)
+    private function validateData(Request $request, mixed $ignoreId = null, string $errorBag = 'default'): array
     {
-        return $request->validate([
+        $request->merge([
+            'name_brand' => mb_strtoupper(trim((string) $request->name_brand)),
+        ]);
+
+        return $request->validateWithBag($errorBag, [
             'name_brand' => [
-                'required', 'string', 'max:100',
-                'unique:truck_brands,name_brand' . ($ignoreId ? ",$ignoreId" : ''),
+                'required',
+                'string',
+                'max:100',
+                Rule::unique('truck_brands', 'name_brand')
+                    ->whereNull('deleted_at')
+                    ->ignore($ignoreId),
             ],
         ], [
-            'name_brand.required' => 'กรุณากรอกชื่อยี่ห้อ',
+            'name_brand.required' => 'กรุณาใส่ชื่อยี่ห้อ',
+            'name_brand.max'      => 'ชื่อยี่ห้อยาวได้ไม่เกิน 100 ตัวอักษร',
             'name_brand.unique'   => 'มียี่ห้อนี้ในระบบแล้ว',
         ]);
     }
